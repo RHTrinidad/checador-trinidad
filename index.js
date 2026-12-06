@@ -116,10 +116,11 @@ console.log('AUTH DIR:',AUTH_DIR)
     sock.ev.on(
       'connection.update',
       async({connection,lastDisconnect,qr})=>{
-        if(qr){
-          console.log('ESCANEA ESTE QR:')
-          qrcode.generate(qr,{small:true})
-        }
+if(qr){
+  console.log('ESCANEA ESTE QR:')
+  const qrImagen = await QRCode.toDataURL(qr)
+  console.log(qrImagen)
+}
         if(connection==='open'){
           console.log('CONECTADO MODULAR + VOLUME OK')
           sesion.conectado=true
