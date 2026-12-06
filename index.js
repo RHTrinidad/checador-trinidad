@@ -1,4 +1,5 @@
-import makeWASocket,{useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion}from'@whiskeysockets/baileys'
+import makeWASocket,{useMultiFileAuthState,DisconnectReason,fetchLatestWaWebVersion}from'@whiskeysockets/baileys'
+import fs from 'node:fs/promises'
 import pino from'pino'
 import qrcode from'qrcode-terminal'
 import cron from'node-cron'
@@ -89,9 +90,20 @@ async function conectar(){
   if(iniciando)return
   iniciando=true
   try{
-   const AUTH_NUEVA='/app/auth_nueva'
+    const{state,saveCreds}=await useMultiFileAuthState(AUTH_DIR)
 
-const{state,saveCreds}=await useMultiFileAuthState(AUTH_NUEVA)
+console.log('AUTH DIR:',AUTH_DIR)
+
+const resultado=await fetchLatestWaWebVersion()
+
+if(!resultado.isLatest){
+  console.error('ERROR VERSION WHATSAPP:',resultado.error)
+  throw new Error('No se pudo obtener la version actual de WhatsApp')
+}
+
+const version=resultado.version
+
+console.log('WhatsApp Web version:',version)
     console.log('AUTH DIR:',AUTH_DIR)
     let version
     try{
@@ -135,7 +147,46 @@ const{state,saveCreds}=await useMultiFileAuthState(AUTH_NUEVA)
             code
           )
           iniciando=false
-          if(code!==DisconnectReason.loggedOut){
+          if(code===DisconnectReason.loggedOut){
+
+  console.log('SESION INVALIDADA. PREPARANDO NUEVO QR...')
+
+  try{
+    const archivos=await fs.readdir(AUTH_DIR)
+
+    await Promise.all(
+      archivos.map(nombre=>
+        fs.rm(`${AUTH_DIR}/${nombre}`,{
+          recursive:true,
+          force:true
+        })
+      )
+    )
+
+    console.log('Credenciales anteriores eliminadas.')
+
+  }catch(e){
+    console.error('Error limpiando autenticacion:',e)
+    return
+  }
+
+  iniciando=false
+
+  setTimeout(
+    ()=>conectar().catch(console.error),
+    1500
+  )
+
+}else{
+
+  iniciando=false
+
+  setTimeout(
+    ()=>conectar().catch(console.error),
+    5000
+  )
+
+}{
             setTimeout(
               ()=>conectar().catch(console.error),
               5000
