@@ -94,24 +94,18 @@ async function conectar(){
 
 console.log('AUTH DIR:',AUTH_DIR)
 
-const resultado=await fetchLatestWaWebVersion()
+const resultado = await fetchLatestWaWebVersion()
 
-if(!resultado.isLatest){
-  console.error('ERROR VERSION WHATSAPP:',resultado.error)
+if (!resultado.isLatest) {
+  console.error('ERROR VERSION WHATSAPP:', resultado.error)
   throw new Error('No se pudo obtener la version actual de WhatsApp')
 }
 
-const version=resultado.version
 
-console.log('WhatsApp Web version:',version)
-    console.log('AUTH DIR:',AUTH_DIR)
-    let version
-    try{
-      version=(await fetchLatestBaileysVersion()).version
-      console.log('Baileys version:',version)
-    }catch{
-      console.log('No se pudo obtener version de Baileys')
-    }
+console.log('WhatsApp Web version:', version)
+console.log('AUTH DIR:', AUTH_DIR)
+
+  
     const sock=makeWASocket({
       auth:state,
       version,
