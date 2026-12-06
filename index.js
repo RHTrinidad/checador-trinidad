@@ -1,4 +1,4 @@
-import makeWASocket,{useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion}from'@whiskeysockets/baileys'
+import makeWASocket,{useMultiFileAuthState,DisconnectReason,fetchLatestWaWebVersion}from'@whiskeysockets/baileys'
 import fs from 'node:fs/promises'
 import pino from'pino'
 import qrcode from'qrcode-terminal'
@@ -94,10 +94,10 @@ async function conectar(){
 
 console.log('AUTH DIR:',AUTH_DIR)
 
-const resultado=await fetchLatestBaileysVersion()
+const resultado=await fetchLatestWaWebVersion()
 const version=resultado.version
 
-console.log('Baileys version:',version)
+console.log('VERSION ACTUAL WHATSAPP:',version)
 console.log('AUTH DIR:',AUTH_DIR)
     
     const sock=makeWASocket({
