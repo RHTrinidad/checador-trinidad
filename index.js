@@ -2,6 +2,7 @@ import makeWASocket,{useMultiFileAuthState,DisconnectReason,fetchLatestWaWebVers
 import fs from 'node:fs/promises'
 import pino from'pino'
 import qrcode from'qrcode-terminal'
+import QRCode from 'qrcode'
 import cron from'node-cron'
 import {getTipoGrupo,GRUPO_COYOACAN_ID,GRUPO_BUCARELI_ID}from'./src/config.js'
 import {
