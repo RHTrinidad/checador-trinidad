@@ -145,8 +145,13 @@ console.log('AUTH DIR:',AUTH_DIR)
     ()=>conectar().catch(console.error),
     5000
   )
-}
-  async({messages,type})=>{
+        }
+      }
+    )
+
+    sock.ev.on(
+      'messages.upsert',
+      async({messages,type})=>{
     console.log('📨 UPSERT RECIBIDO:', {
       type,
       cantidad: messages?.length,
