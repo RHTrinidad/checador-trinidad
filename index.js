@@ -1,4 +1,4 @@
-import makeWASocket,{useMultiFileAuthState,DisconnectReason,fetchLatestWaWebVersion}from'@whiskeysockets/baileys'
+import makeWASocket,{useMultiFileAuthState,DisconnectReason,fetchLatestBaileysVersion}from'@whiskeysockets/baileys'
 import fs from 'node:fs/promises'
 import pino from'pino'
 import qrcode from'qrcode-terminal'
@@ -94,18 +94,12 @@ async function conectar(){
 
 console.log('AUTH DIR:',AUTH_DIR)
 
-const resultado = await fetchLatestWaWebVersion()
+const resultado=await fetchLatestBaileysVersion()
+const version=resultado.version
 
-if (!resultado.isLatest) {
-  console.error('ERROR VERSION WHATSAPP:', resultado.error)
-  throw new Error('No se pudo obtener la version actual de WhatsApp')
-}
-
-
-console.log('WhatsApp Web version:', version)
-console.log('AUTH DIR:', AUTH_DIR)
-
-  
+console.log('Baileys version:',version)
+console.log('AUTH DIR:',AUTH_DIR)
+    
     const sock=makeWASocket({
       auth:state,
       version,
@@ -132,69 +126,26 @@ console.log('AUTH DIR:', AUTH_DIR)
           await procesos()
         }
         if(connection==='close'){
-          sesion.conectado=false
-          sesion.sock=null
-          const code=
-            lastDisconnect?.error?.output?.statusCode
-          console.log(
-            'Conexion cerrada. Codigo:',
-            code
-          )
-          iniciando=false
-          if(code===DisconnectReason.loggedOut){
+  sesion.conectado=false
+  sesion.sock=null
+  iniciando=false
 
-  console.log('SESION INVALIDADA. PREPARANDO NUEVO QR...')
+  const code=lastDisconnect?.error?.output?.statusCode
 
-  try{
-    const archivos=await fs.readdir(AUTH_DIR)
+  console.log('Conexion cerrada. Codigo:',code)
 
-    await Promise.all(
-      archivos.map(nombre=>
-        fs.rm(`${AUTH_DIR}/${nombre}`,{
-          recursive:true,
-          force:true
-        })
-      )
-    )
-
-    console.log('Credenciales anteriores eliminadas.')
-
-  }catch(e){
-    console.error('Error limpiando autenticacion:',e)
+  if(code===DisconnectReason.loggedOut){
+    console.error('SESION INVALIDADA. Se requiere volver a vincular WhatsApp. No se borraron credenciales.')
     return
   }
 
-  iniciando=false
-
-  setTimeout(
-    ()=>conectar().catch(console.error),
-    1500
-  )
-
-}else{
-
-  iniciando=false
+  console.log('Intentando reconectar en 5 segundos...')
 
   setTimeout(
     ()=>conectar().catch(console.error),
     5000
   )
-
-}{
-            setTimeout(
-              ()=>conectar().catch(console.error),
-              5000
-            )
-          }else{
-            console.error(
-              'Sesion cerrada / logout. Se requiere volver a vincular.'
-            )
-          }
-        }
-      }
-    )
-   sock.ev.on(
-  'messages.upsert',
+}
   async({messages,type})=>{
     console.log('📨 UPSERT RECIBIDO:', {
       type,
