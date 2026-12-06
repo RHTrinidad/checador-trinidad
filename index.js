@@ -134,10 +134,28 @@ console.log('AUTH DIR:',AUTH_DIR)
 
   console.log('Conexion cerrada. Codigo:',code)
 
-  if(code===DisconnectReason.loggedOut){
-    console.error('SESION INVALIDADA. Se requiere volver a vincular WhatsApp. No se borraron credenciales.')
-    return
-  }
+if(code===DisconnectReason.loggedOut){
+  console.log('SESION CERRADA. PREPARANDO NUEVA VINCULACION...')
+
+  const archivos=await fs.readdir(AUTH_DIR)
+
+  await Promise.all(
+    archivos.map(nombre=>
+      fs.rm(`${AUTH_DIR}/${nombre}`,{
+        recursive:true,
+        force:true
+      })
+    )
+  )
+
+  console.log('Credenciales anteriores eliminadas. Generando nuevo QR...')
+
+  setTimeout(
+    ()=>conectar().catch(console.error),
+    2000
+  )
+  return
+}
 
   console.log('Intentando reconectar en 5 segundos...')
 
