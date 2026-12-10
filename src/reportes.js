@@ -861,11 +861,7 @@ async function buscarEmpleado(nombreBuscar,filtroGrupo=null){
 
   const empRows=await getRows('Empleados!A:T')
   const buscar=normaliza(nombreBuscar)
-  
-  const nombreReporte =
-  empleadoSeleccionado?.nombreOriginal ||
-  empleadoSeleccionado?.nombre ||
-  nombreBuscar.trim();
+
   
   const candidatos=[]
 
@@ -1264,6 +1260,11 @@ async function generarExcelEmpleado(
   empleadoSeleccionado = null
 ) {
 
+    const nombreReporte =
+    empleadoSeleccionado?.nombreOriginal ||
+    empleadoSeleccionado?.nombre ||
+    nombreBuscar.trim();
+
   const sClient=await sheetsClient()
   const baseMap=await getHorarioBaseMap()
 
@@ -1436,8 +1437,8 @@ ws.addRow([
 
   await wb.xlsx.writeFile(fp)
 
-  await sock.sendMessage(
-    jid,
+await sock.sendMessage(
+    jidRespuesta,
     {
       document:fs.readFileSync(fp),
       mimetype:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -1446,7 +1447,7 @@ ws.addRow([
   )
 
   try{fs.unlinkSync(fp)}catch{}
-}
+}  
 
 // =====================================================
 // EXCEL POR SUCURSAL
@@ -1657,7 +1658,7 @@ export async function generarExcelSemanaYEnviar(
 
   await wb.xlsx.writeFile(fp)
 
-  await sock.sendMessage(
+await sock.sendMessage(
     jid,
     {
       document:fs.readFileSync(fp),
@@ -1666,7 +1667,7 @@ export async function generarExcelSemanaYEnviar(
     }
   )
 
-  try{fs.unlinkSync(fp)}catch{}
+    try{fs.unlinkSync(fp)}catch{}
 }
 
 // =====================================================
@@ -1755,6 +1756,17 @@ async function analizar45Dias(telFiltro = '') {
       );
 
       if(!registroEntrada){
+
+        if(fecha===fechaLocalClave(hasta)){
+          const faltaRegistradaHoy=registrosDia.some(a =>
+            String(a[4]||'').trim().toUpperCase()==='FALTA'
+          );
+
+          if(!faltaRegistradaHoy)continue;
+        }
+
+        if(tieneIncidenciaJustificada)continue;
+
         if(tieneIncidenciaJustificada)continue;
 
         if(!faltas[tel]){
