@@ -1766,9 +1766,7 @@ async function analizar45Dias(telFiltro = '') {
         }
 
         if(tieneIncidenciaJustificada)continue;
-
-        if(tieneIncidenciaJustificada)continue;
-
+        
         if(!faltas[tel]){
           faltas[tel]={
             nombre,
