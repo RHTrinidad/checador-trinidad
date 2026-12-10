@@ -1687,7 +1687,7 @@ async function analizar45Dias(telFiltro = '') {
   );
   hasta.setHours(23,59,59,999);
 
-  const desde=fechaDesdeHoy(DIAS_CRITICOS);
+    const desde=fechaDesdeHoy(DIAS_CRITICOS-1);
 
   const faltas={};
   const retardos={};
@@ -1984,8 +1984,17 @@ export async function reporteRetardos(
     'RETARDOS'
   );
 }
+export async function handleReportes({
+  sock,
+  jid,
+  texto,
+  filtroGrupo,
+  usuario
+}) {
+  const low=normaliza(texto);
+  
 
-  // ================================================
+    // ================================================
   // FALTAS Y RETARDOS
   // ================================================
 
