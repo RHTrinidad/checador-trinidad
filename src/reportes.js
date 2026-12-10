@@ -115,6 +115,78 @@ function coincideNombreCompleto(nombre, busqueda) {
   );
 }
 
+async function buscarEmpleadoParaIncidencias(
+  busqueda,
+  jid,
+  sock,
+  usuario='',
+  modo='AMBOS'
+){
+  const baseMap=await getHorarioBaseMap();
+  const buscar=normaliza(busqueda);
+  const vistos=new Set();
+
+  const candidatos=Object.values(baseMap).filter(emp=>{
+    const nombre=emp.nombreOriginal||'';
+    const tel=tel10(emp.tel);
+    const clave=tel||normaliza(nombre);
+
+    if(
+      !nombre||
+      vistos.has(clave)||
+      !coincideNombreCompleto(nombre,buscar)
+    ){
+      return false;
+    }
+
+    vistos.add(clave);
+    return true;
+  });
+
+  if(!candidatos.length){
+    await sock.sendMessage(jid,{
+      text:`No encontré empleados con el nombre "${busqueda}".`
+    });
+    return;
+  }
+
+  if(candidatos.length===1){
+    await enviarReporteIncidencias(
+      tel10(candidatos[0].tel),
+      jid,
+      sock,
+      modo
+    );
+    return;
+  }
+
+  const opcionesNumeradas={};
+
+  candidatos.forEach((emp,i)=>{
+    opcionesNumeradas[i+1]={
+      valor:{
+        nombre:emp.nombreOriginal,
+        tel:tel10(emp.tel)
+      },
+      texto:emp.nombreOriginal
+    };
+  });
+
+  const mensajeLista=iniciarLista({
+    jid,
+    usuario:String(usuario||'').replace(/\D/g,'').slice(-10),
+    contexto:{
+      proceso:'INCIDENCIAS_EMPLEADO',
+      modo
+    },
+    opciones:opcionesNumeradas,
+    mensaje:`Encontré varios empleados para "${busqueda}". Escribe el número correspondiente:`
+  });
+
+  await sock.sendMessage(jid,{
+    text:mensajeLista
+  });
+}
 
 const CATALOGO_REPORTES=[
 {comando:'info [nombre]',descripcion:'Datos generales del empleado',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
@@ -1729,43 +1801,6 @@ async function analizar45Dias(telFiltro = '') {
 }
 
 
-export async function reporteFaltas(
-  filtroSucursal,
-  jid,
-  sock
-){
-
-  const {faltas}=await analizar45Dias(filtroSucursal)
-
-  let txt=
-`❌ *FALTAS ${String(filtroSucursal).toUpperCase()}*
-Últimos 45 días
-
-`
-
-  let total=0
-
-  for(const tel of Object.keys(faltas)){
-
-    const d=faltas[tel]
-
-    if(!d.fechas.length)continue
-
-    total+=d.fechas.length
-
-    txt+=
-`*${d.nombre}*
-${d.fechas.map(x=>`• ${x}`).join('\n')}
-
-`
-  }
-
-  if(!total)txt+='No se encontraron faltas naturales.'
-
-  await sock.sendMessage(jid,{text:txt})
-}
-
-
 async function enviarReporteIncidencias(
   telFiltro,
   jid,
@@ -1950,6 +1985,50 @@ export async function reporteRetardos(
   );
 }
 
+  // ================================================
+  // FALTAS Y RETARDOS
+  // ================================================
+
+  if(low==='retardos y faltas'){
+    await enviarReporteIncidencias('',jid,sock,'AMBOS');
+    return true;
+  }
+
+  if(low.startsWith('faltas')){
+    const busqueda=texto.replace(/^faltas\s*/i,'').trim();
+
+    if(!busqueda){
+      await reporteFaltas('',jid,sock);
+    }else{
+      await buscarEmpleadoParaIncidencias(
+        busqueda,
+        jid,
+        sock,
+        usuario,
+        'FALTAS'
+      );
+    }
+
+    return true;
+  }
+
+  if(low.startsWith('retardos')){
+    const busqueda=texto.replace(/^retardos\s*/i,'').trim();
+
+    if(!busqueda){
+      await reporteRetardos('',jid,sock);
+    }else{
+      await buscarEmpleadoParaIncidencias(
+        busqueda,
+        jid,
+        sock,
+        usuario,
+        'AMBOS'
+      );
+    }
+
+    return true;
+  }
   // ================================================
   // CRÍTICOS / GRAVES
   // ================================================
@@ -2233,5 +2312,15 @@ export async function continuarListaReporte({
     return true;
   }
 
+  if (contexto.proceso === 'INCIDENCIAS_EMPLEADO') {
+    await enviarReporteIncidencias(
+      resultado.valor.tel,
+      jid,
+      sock,
+      contexto.modo || 'AMBOS'
+    );
+
+    return true;
+  }  
   return false;
 }
