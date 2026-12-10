@@ -126,10 +126,11 @@ const CATALOGO_REPORTES=[
 {comando:'asistencia hoy',descripcion:'Asistencia del día',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
 {comando:'resumen [nombre]',descripcion:'Resumen semanal del empleado',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
 {comando:'reporte [nombre]',descripcion:'Reporte semanal por sucursal',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
-{comando:'faltas Coyoacán',descripcion:'Faltas de Coyoacán de los últimos 45 días',grupos:['GERENTES_COYOACAN','REPORTES']},
-{comando:'faltas Bucareli',descripcion:'Faltas de Bucareli de los últimos 45 días',grupos:['GERENTES_BUCARELI','REPORTES']},
-{comando:'retardos Coyoacán',descripcion:'Retardos de Coyoacán de los últimos 45 días',grupos:['GERENTES_COYOACAN','REPORTES']},
-{comando:'retardos Bucareli',descripcion:'Retardos de Bucareli de los últimos 45 días',grupos:['GERENTES_BUCARELI','REPORTES']},
+{comando:'faltas',descripcion:'Faltas de los últimos 45 días',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
+{comando:'faltas [nombre]',descripcion:'Faltas de un empleado',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
+{comando:'retardos',descripcion:'Retardos de los últimos 45 días',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
+{comando:'retardos [nombre]',descripcion:'Retardos y faltas de un empleado',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
+{comando:'retardos y faltas',descripcion:'Retardos y faltas de los últimos 45 días',grupos:['GERENTES_COYOACAN','GERENTES_BUCARELI','REPORTES']},
 {comando:'críticos',descripcion:'Empleados con 3 o más faltas equivalentes',grupos:['REPORTES']},
 {comando:'graves',descripcion:'Empleados con incidencias graves',grupos:['REPORTES']},
 {comando:'reporte semanal',descripcion:'Reporte semanal',grupos:['REPORTES']},
@@ -1376,151 +1377,6 @@ ws.addRow([
 }
 
 // =====================================================
-// REPORTE POR SUCURSAL
-// =====================================================
-
-export async function reporteSucursal(
-  filtroSucursal,
-  jid,
-  sock,
-  tipo='pasada'
-){
-
-  const {asis,emp,base}=await cargarDatos()
-  const {lunes,domingo,rangoTxt}=getRangoSemana(tipo)
-
-  const telEmp=mapaEmpleados(emp)
-  const telBase=mapaBase(base)
-  const datos={}
-
-  for(const f of asis){
-
-    if(esDescansoRegistro(f))continue
-
-    const fe=parseFechaMX(f[2])
-
-    if(!fe||fe<lunes||fe>domingo)continue
-
-    const tel=tel10(f[0])
-    const empleado=telEmp[tel]
-
-    const sucAsignada=
-      empleado?.[2]||
-      telBase[tel]?.[2]||
-      ''
-
-    if(!sucursalCoincideAsignada(sucAsignada,filtroSucursal))continue
-    if(!f[3])continue
-
-    const nombre=
-      empleado?.[3]||
-      empleado?.[1]||
-      f[1]||
-      'Desconocido'
-
-    const key=tel||normaliza(nombre)
-
-    if(!datos[key]){
-      datos[key]={
-        nombre,
-        tel,
-        dias:0,
-        ret:0,
-        min:0,
-        sin:0,
-        horasMin:0,
-        extraMin:0
-      }
-    }
-
-    const d=datos[key]
-
-    d.dias++
-
-    if(!f[5])d.sin++
-
-    if(esTrabajoDescanso(f)){
-
-      if(f[5]){
-        const mt=minutosTrabajados(
-          calcularExtra(
-            f[3],
-            f[5],
-            null,
-            null
-          ).trabajadas
-        )
-
-        d.horasMin+=mt
-        d.extraMin+=mt
-      }
-
-      continue
-    }
-
-    const m=(f[4]||'').match(/(\d+)\s*min/)
-
-    if(m){
-      d.ret++
-      d.min+=parseInt(m[1])
-    }
-
-    if(f[3]&&f[5]){
-
-      const horario=
-        telBase[tel]
-          ?getHorarioDia(
-            telBase[tel],
-            fe.getDay()
-          )
-          :''
-
-      const p=parseHorarioRango(horario)
-
-      const calc=calcularExtra(
-        f[3],
-        f[5],
-        p?.entrada||null,
-        p?.salida||null
-      )
-
-      d.horasMin+=minutosTrabajados(calc.trabajadas)
-      d.extraMin+=calc.extraMin
-    }
-  }
-
-  let txt=
-`📊 *REPORTE ${String(filtroSucursal).toUpperCase()}* - ${tipo}
-${rangoTxt}
-
-`
-
-  if(!Object.keys(datos).length){
-
-    txt+='Sin registros.'
-
-  }else{
-
-    for(const key of Object.keys(datos)){
-
-      const d=datos[key]
-
-      txt+=
-`*${d.nombre}*
-Días: ${d.dias}
-Retardos: ${d.ret} (${d.min} min)
-Trabajadas: ${formatoHoras(d.horasMin)}
-Extra: ${formatoHoras(d.extraMin)}
-Sin salida: ${d.sin}
-
-`
-    }
-  }
-
-  await sock.sendMessage(jid,{text:txt})
-}
-
-// =====================================================
 // EXCEL POR SUCURSAL
 // =====================================================
 
@@ -1746,148 +1602,132 @@ export async function generarExcelSemanaYEnviar(
 // =====================================================
 
 
-async function analizar45Dias(filtroSucursal){
 
-  const {asis,emp,base}=await cargarDatos()
+async function analizar45Dias(telFiltro = '') {
+  const {asis,base}=await cargarDatos();
 
-  const telEmp=mapaEmpleados(emp)
-  const telBase=mapaBase(base)
+  const telBuscado=tel10(telFiltro);
 
   const hasta=new Date(
-    new Date().toLocaleString(
-      'en-US',
-      {timeZone:'America/Mexico_City'}
-    )
-  )
+    new Date().toLocaleString('en-US',{
+      timeZone:'America/Mexico_City'
+    })
+  );
+  hasta.setHours(23,59,59,999);
 
-  hasta.setHours(23,59,59,999)
+  const desde=fechaDesdeHoy(DIAS_CRITICOS);
 
-  const desde=fechaDesdeHoy(DIAS_CRITICOS)
-  const CUTOFF_RETARDOS='2026-10-02'
+  const faltas={};
+  const retardos={};
+  const empleadosProcesados=new Set();
 
-  const faltas={}
-  const retardos={}
-
-  // Convierte una fecha local a YYYY-MM-DD sin usar UTC.
   function fechaLocalClave(d){
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   }
 
-  // Detecta incidencias que explican una ausencia de entrada.
   function esIncidenciaJustificada(registro){
-    const campos=[
+    const texto=[
       registro?.[4],
       registro?.[12]
-    ]
-
-    const texto=campos
-      .filter(Boolean)
-      .join(' ')
+    ].filter(Boolean).join(' ')
       .toString()
       .toUpperCase()
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g,'')
+      .replace(/[\u0300-\u036f]/g,'');
 
     return (
       texto.includes('VACACIONES') ||
       texto.includes('FALTA JUSTIFICADA') ||
       texto.includes('DESCANSO') ||
       texto.includes('LIBRE')
-    )
+    );
   }
 
   for(const r of base){
+    const tel=tel10(r[0]);
 
-    const tel=tel10(r[0])
-    const suc=r[2]||''
+    if(!tel)continue;
+    if(telBuscado && tel!==telBuscado)continue;
+    if(empleadosProcesados.has(tel))continue;
 
-    if(!tel)continue
-    if(!sucursalCoincideAsignada(suc,filtroSucursal))continue
+    empleadosProcesados.add(tel);
 
-    const nombre=r[1]||tel
+    const nombre=r[1]||tel;
 
     for(
       let d=new Date(desde);
       d<=hasta;
       d.setDate(d.getDate()+1)
     ){
+      const fecha=fechaLocalClave(d);
+      const dia=d.getDay();
 
-      const fecha=fechaLocalClave(d)
-      const dia=d.getDay()
+      const horario=getHorarioDia(r,dia);
+      if(!horario)continue;
+      if(horario.toLowerCase().includes('descanso'))continue;
 
-      const horario=getHorarioDia(r,dia)
-      if(!horario)continue
+      const parsed=parseHorarioRango(horario);
+      if(!parsed || parsed.entrada==='LIBRE')continue;
 
-      if(horario.toLowerCase().includes('descanso'))continue
-
-      const parsed=parseHorarioRango(horario)
-
-      if(!parsed||parsed.entrada==='LIBRE')continue
-
-      // Busca cualquier registro del empleado en esa fecha,
-      // incluso si no tiene hora de entrada.
-      const registrosDia=asis.filter(a=>
+      const registrosDia=asis.filter(a =>
         tel10(a[0])===tel &&
         fechaClave(a[2])===fecha
-      )
+      );
 
-      // Si hay entrada registrada, se utiliza ese registro.
-      const registroEntrada=registrosDia.find(a=>a[3])
+      const registroEntrada=registrosDia.find(a =>
+        a[3] && !esDescansoRegistro(a)
+      );
 
-      // Las incidencias sin entrada no deben generar faltas naturales.
-      const tieneIncidenciaJustificada=registrosDia.some(a=>
+      const tieneIncidenciaJustificada=registrosDia.some(a =>
         esIncidenciaJustificada(a)
-      )
+      );
 
       if(!registroEntrada){
-
-        if(tieneIncidenciaJustificada)continue
+        if(tieneIncidenciaJustificada)continue;
 
         if(!faltas[tel]){
           faltas[tel]={
             nombre,
-            sucursal:suc,
             fechas:[]
-          }
+          };
         }
 
-        faltas[tel].fechas.push(fecha)
-        continue
+        faltas[tel].fechas.push(fecha);
+        continue;
       }
 
-      if(esDescansoRegistro(registroEntrada))continue
-      if(esTrabajoDescanso(registroEntrada))continue
+      if(esTrabajoDescanso(registroEntrada))continue;
 
-      // No contar retardos anteriores al 2 de octubre de 2026.
-      if(fecha<CUTOFF_RETARDOS)continue
+      if(fecha<CUTOFF_RETARDOS)continue;
 
-      const entrada=minutos(registroEntrada[3])
-      const prog=minutos(parsed.entrada)
+      const entrada=minutos(registroEntrada[3]);
+      const programada=minutos(parsed.entrada);
 
-      if(entrada===null||prog===null)continue
+      if(entrada===null || programada===null)continue;
 
-      const dif=entrada-prog
+      const diferencia=entrada-programada;
 
-      if(dif>15){
-
+      if(diferencia>15){
         if(!retardos[tel]){
           retardos[tel]={
             nombre,
-            sucursal:suc,
             fechas:[]
-          }
+          };
         }
 
         retardos[tel].fechas.push({
           fecha,
-          minutos:dif
-        })
+          programada:parsed.entrada,
+          entrada:registroEntrada[3],
+          minutos:diferencia
+        });
       }
     }
   }
 
-  return {faltas,retardos}
+  return {faltas,retardos};
 }
+
 
 export async function reporteFaltas(
   filtroSucursal,
@@ -1925,323 +1765,190 @@ ${d.fechas.map(x=>`• ${x}`).join('\n')}
   await sock.sendMessage(jid,{text:txt})
 }
 
-export async function reporteRetardos(
-  filtroSucursal,
-  jid,
-  sock
-){
 
-  const {retardos}=await analizar45Dias(filtroSucursal)
-
-  let txt=
-`⏰ *RETARDOS ${String(filtroSucursal).toUpperCase()}*
-Últimos 45 días
-
-`
-
-  let total=0
-
-  for(const tel of Object.keys(retardos)){
-
-    const d=retardos[tel]
-
-    if(!d.fechas.length)continue
-
-    total+=d.fechas.length
-
-    txt+=
-`*${d.nombre}*
-${d.fechas.map(x=>`• ${x.fecha} - ${x.minutos} min`).join('\n')}
-
-`
-  }
-
-  if(!total)txt+='No se encontraron retardos.'
-
-  await sock.sendMessage(jid,{text:txt})
-}
-
-// =====================================================
-// CRÍTICOS / GRAVES
-// 3 RETARDOS = 1 FALTA
-// =====================================================
-
-export async function reporteCriticos(
-  filtroSucursal,
-  jid,
-  sock
-){
-
-  const {faltas,retardos}=await analizar45Dias(filtroSucursal)
-  const nombres={}
-
-  for(const tel of Object.keys(faltas)){
-
-    nombres[tel]={
-      nombre:faltas[tel].nombre,
-      sucursal:faltas[tel].sucursal,
-      faltas:faltas[tel].fechas.length,
-      retardos:retardos[tel]?.fechas.length||0
-    }
-  }
-
-  for(const tel of Object.keys(retardos)){
-
-    if(!nombres[tel]){
-      nombres[tel]={
-        nombre:retardos[tel].nombre,
-        sucursal:retardos[tel].sucursal,
-        faltas:0,
-        retardos:retardos[tel].fechas.length
-      }
-    }
-  }
-
-  let txt=
-`🚨 *CRÍTICOS / GRAVES ${String(filtroSucursal).toUpperCase()}*
-Últimos 45 días
-
-`
-
-  let total=0
-
-  for(const tel of Object.keys(nombres)){
-
-    const d=nombres[tel]
-
-    const equivalentes=
-      d.faltas+
-      Math.floor(d.retardos/3)
-
-    if(equivalentes<3)continue
-
-    total++
-
-    txt+=
-`*${d.nombre}*
-Faltas: ${d.faltas}
-Retardos: ${d.retardos}
-Equivalentes: ${equivalentes}
-
-`
-  }
-
-  if(!total){
-    txt+='No hay empleados con 3 o más faltas equivalentes.'
-  }
-
-  await sock.sendMessage(jid,{text:txt})
-}
-
-// =====================================================
-// ROUTER PRINCIPAL
-// =====================================================
-
-
-export async function handleReportes({
-  texto,
+async function enviarReporteIncidencias(
+  telFiltro,
   jid,
   sock,
-  filtroGrupo,
-  tipoGrupo,
-  usuario
-}){
-  const esReportes = tipoGrupo === 'REPORTES'
-  const esGerente = tipoGrupo === 'GERENTES'
+  modo='AMBOS'
+){
+  const {faltas,retardos}=await analizar45Dias(telFiltro);
 
-  // Si no tiene un rol autorizado, no responde.
-  if(!esReportes && !esGerente)return false
+  const empleados=new Set([
+    ...Object.keys(faltas),
+    ...Object.keys(retardos)
+  ]);
 
-  const low=normaliza(texto)
+  const wb=new ExcelJS.Workbook();
+  const ws=wb.addWorksheet('Resumen');
+  const ws2=wb.addWorksheet('Detalle');
 
-  // Los gerentes no pueden consultar datos personales
-  // ni información bancaria.
-  if(
-    esGerente &&
-    /^(numero|número|num|tel|telefono|teléfono|info|ficha|datos|dato|cuenta bancaria|cuenta empleado|datos bancarios|banco|clave|clabe|cuenta)\b/i.test(texto.trim())
-  ){
-    return false
-  }
+  ws.addRow([
+    'EMPLEADO',
+    'TOTAL RETARDOS',
+    'TOTAL FALTAS'
+  ]).font={bold:true};
 
-  // Comandos exclusivos del grupo Reportes.
-  if(
-    esGerente &&
-    /^(criticos|críticos|graves|excel|reporte semanal|reporte mensual)\b/i.test(texto.trim())
-  ){
-    return false
-  }
+  ws2.addRow([
+    'EMPLEADO',
+    'TELÉFONO',
+    'FECHA',
+    'TIPO',
+    'ENTRADA PROGRAMADA',
+    'ENTRADA REAL',
+    'MINUTOS RETARDO'
+  ]).font={bold:true};
 
-  // Los gerentes solo pueden consultar su propia sucursal.
-  if(esGerente){
-    const comando=normaliza(texto)
-    const pideBucareli=/\bbucareli\b/i.test(comando)
-    const pideCoyoacan=/\bcoyoacan\b|\bcoyoacán\b|\bhotel\b|\btrinidad\b/i.test(comando)
+  let totalRetardos=0;
+  let totalFaltas=0;
+  let texto='';
 
-    if(
-      filtroGrupo==='coyoacan' &&
-      pideBucareli
-    ){
-      return false
+  for(const tel of empleados){
+    const nombre=
+      faltas[tel]?.nombre ||
+      retardos[tel]?.nombre ||
+      tel;
+
+    const listaFaltas=faltas[tel]?.fechas || [];
+    const listaRetardos=retardos[tel]?.fechas || [];
+
+    const cantidadFaltas=modo==='RETARDOS'
+      ?0
+      :listaFaltas.length;
+
+    const cantidadRetardos=modo==='FALTAS'
+      ?0
+      :listaRetardos.length;
+
+    if(!cantidadFaltas&&!cantidadRetardos)continue;
+
+    totalFaltas+=cantidadFaltas;
+    totalRetardos+=cantidadRetardos;
+
+    ws.addRow([
+      nombre,
+      cantidadRetardos,
+      cantidadFaltas
+    ]);
+
+    texto+=`*${nombre}*\n`;
+
+    if(cantidadRetardos){
+      texto+=`Retardos: ${cantidadRetardos}\n`;
+
+      for(const r of listaRetardos){
+        texto+=`• ${r.fecha} - ${r.minutos} minutos\n`;
+
+        ws2.addRow([
+          nombre,
+          tel,
+          r.fecha,
+          'RETARDO',
+          r.programada,
+          r.entrada,
+          r.minutos
+        ]);
+      }
     }
 
-    if(
-      filtroGrupo==='bucareli' &&
-      pideCoyoacan
-    ){
-      return false
-    }
-  }
-  // ================================================
-  // JORNADA SEMANAL
-  // ================================================
+    if(cantidadFaltas){
+      texto+=`Faltas: ${cantidadFaltas}\n`;
 
-  if(
-    low==='jornada semanal'||
-    low==='jornada'||
-    low.startsWith('jornada semanal ')||
-    low.startsWith('jornada ')
-  ){
+      for(const fecha of listaFaltas){
+        texto+=`• ${fecha}\n`;
 
-    const filtros=obtenerFiltrosJornada(
-      texto
-        .replace(/^jornada\s+semanal\s*/i,'')
-        .replace(/^jornada\s*/i,'')
-        .trim(),
-      filtroGrupo
-    )
-
-    await jornadaSemanal(
-      filtroGrupo,
-      jid,
-      sock,
-      filtros.sucursal,
-      filtros.area,
-      filtros.empleado
-    )
-
-    return true
-  }
-
-  // ================================================
-  // ASISTENCIA HOY
-  // ================================================
-
-  if(low.startsWith('asistencia hoy')){
-
-    let resto=low.replace('asistencia hoy','').trim()
-
-    let area=''
-
-    if(resto.includes('cocina'))area='cocina'
-    else if(resto.includes('barra'))area='barra'
-    else if(
-      resto.includes('salon')||
-      resto.includes('salón')
-    )area='salon'
-
-    let suc=''
-
-    if(resto.includes('bucareli')){
-      suc='bucareli'
-    }else if(
-      resto.includes('coyoacan')||
-      resto.includes('coyoacán')||
-      resto.includes('hotel')||
-      resto.includes('trinidad')
-    ){
-      suc='coyoacan'
+        ws2.addRow([
+          nombre,
+          tel,
+          fecha,
+          'FALTA',
+          '',
+          '',
+          ''
+        ]);
+      }
     }
 
-    const esReportes=!filtroGrupo
-
-    if(esReportes&&!suc&&!area){
-      suc='todas'
-    }
-
-    if(!esReportes&&!suc){
-      suc=filtroGrupo||'coyoacan'
-    }
-
-    if(esReportes&&area&&!suc){
-
-      const mensaje=iniciarLista({
-        jid,
-        usuario,
-        contexto:{
-          proceso:'ASISTENCIA_HOY',
-          area
-        },
-        opciones:{
-          1:{
-            texto:'Coyoacán',
-            valor:'coyoacan'
-          },
-          2:{
-            texto:'Bucareli',
-            valor:'bucareli'
-          }
-        },
-        mensaje:'🏢 ¿De qué sucursal quieres la asistencia de hoy?'
-      })
-
-      await sock.sendMessage(jid,{
-        text:mensaje
-      })
-
-      return true
-    }
-
-    await asistenciaHoy(
-      suc,
-      jid,
-      sock,
-      area
-    )
-
-    return true
+    texto+='\n';
   }
 
-  // ================================================
-  // FALTAS
-  // ================================================
+  ws.addRow([]);
+  ws.addRow([
+    'TOTALES',
+    totalRetardos,
+    totalFaltas
+  ]).font={bold:true};
 
-  if(low.startsWith('faltas')){
+  ws.columns.forEach(c=>c.width=22);
+  ws2.columns.forEach(c=>c.width=22);
 
-    let suc=low
-      .replace('faltas','')
-      .trim()
+  let titulo='INCIDENCIAS';
 
-    if(!suc)suc=filtroGrupo||'coyoacan'
+  if(modo==='FALTAS')titulo='FALTAS';
+  if(modo==='RETARDOS')titulo='RETARDOS';
 
-    await reporteFaltas(
-      suc,
-      jid,
-      sock
-    )
-
-    return true
+  if(!totalRetardos&&!totalFaltas){
+    await sock.sendMessage(jid,{
+      text:`No se encontraron ${titulo.toLowerCase()} en los últimos 45 días.`
+    });
+    return;
   }
 
-  // ================================================
-  // RETARDOS
-  // ================================================
+  const encabezado=
+`📊 *${titulo}*
+Últimos 45 días
 
-  if(low.startsWith('retardos')){
+Retardos: ${totalRetardos}
+Faltas: ${totalFaltas}
 
-    let suc=low
-      .replace('retardos','')
-      .trim()
+`;
 
-    if(!suc)suc=filtroGrupo||'coyoacan'
+  await sock.sendMessage(jid,{
+    text:encabezado+texto
+  });
 
-    await reporteRetardos(
-      suc,
-      jid,
-      sock
-    )
+  const fechaArchivo=fechaLaboral().replace(/\//g,'-');
+  const fileName=`Incidencias_${titulo}_${fechaArchivo}.xlsx`;
+  const fp=path.join(os.tmpdir(),fileName);
 
-    return true
-  }
+  await wb.xlsx.writeFile(fp);
+
+  await sock.sendMessage(jid,{
+    document:fs.readFileSync(fp),
+    mimetype:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    fileName
+  });
+
+  try{
+    fs.unlinkSync(fp);
+  }catch{}
+}
+
+export async function reporteFaltas(
+  telFiltro,
+  jid,
+  sock
+){
+  await enviarReporteIncidencias(
+    telFiltro,
+    jid,
+    sock,
+    'FALTAS'
+  );
+}
+
+export async function reporteRetardos(
+  telFiltro,
+  jid,
+  sock
+){
+  await enviarReporteIncidencias(
+    telFiltro,
+    jid,
+    sock,
+    'RETARDOS'
+  );
+}
 
   // ================================================
   // CRÍTICOS / GRAVES
